@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Infinite Moment</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            margin: 0;
+            padding: 20px;
+            min-height: 100vh;
+        }
+        .container {
+            max-width: 800px;
+            margin: 0 auto;
+            background: white;
+            border-radius: 15px;
+            padding: 30px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.2);
+        }
+        .header {
+            text-align: center;
+            margin-bottom: 30px;
+        }
+        .header h1 {
+            color: #333;
+            margin-bottom: 10px;
+        }
+        .auth-form {
+            display: none;
+        }
+        .auth-form.active {
+            display: block;
+        }
+        .form-group {
+            margin-bottom: 15px;
+        }
+        .form-group label {
+            display: block;
+            margin-bottom: 5px;
+            font-weight: bold;
+        }
+        .form-group input {
+            width: 100%;
+            padding: 10px;
+            border: 1px solid #ddd;
+            border-radius: 5px;
+        }
+        .btn {
+            background: #667eea;
+            color: white;
+            border: none;
+            padding: 10px 20px;
+            border-radius: 5px;
+            cursor: pointer;
+            width: 100%;
+        }
+        .app-container {
+            display: none;
+        }
+        .app-container.active {
+            display: block;
+        }
+        .create-btn {
+            position: fixed;
+            bottom: 30px;
+            right: 30px;
+            background: #667eea;
+            color: white;
+            border: none;
+            width: 60px;
+            height: 60px;
+            border-radius: 50%;
+            font-size: 24px;
+            cursor: pointer;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>∞ Infinite Moment</h1>
+            <p>Write, share, and collaborate on infinite loops</p>
+        </div>
+
+        <div id="authContainer">
+            <form id="loginForm" class="auth-form active">
+                <h2>Sign In</h2>
+                <div class="form-group">
+                    <label for="loginUserId">User ID</label>
+                    <input type="text" id="loginUserId" required>
+                </div>
+                <div class="form-group">
+                    <label for="loginPassword">Password</label>
+                    <input type="password" id="loginPassword" required>
+                </div>
+                <button type="submit" class="btn">Sign In</button>
+                <p><a href="#" onclick="toggleAuth()">Don't have an account? Sign up</a></p>
+            </form>
+
+            <form id="registerForm" class="auth-form">
+                <h2>Sign Up</h2>
+                <div class="form-group">
+                    <label for="registerUserId">User ID</label>
+                    <input type="text" id="registerUserId" required>
+                </div>
+                <div class="form-group">
+                    <label for="registerPassword">Password</label>
+                    <input type="password" id="registerPassword" required>
+                </div>
+                <button type="submit" class="btn">Sign Up</button>
+                <p><a href="#" onclick="toggleAuth()">Already have an account? Sign in</a></p>
+            </form>
+        </div>
+
+        <div id="appContainer" class="app-container">
+            <div id="userInfo">
+                <h3>Welcome, <span id="currentUser"></span>!</h3>
+                <button onclick="logout()" class="btn">Logout</button>
+            </div>
+            <div id="loopsList">
+                <h2>All Loops</h2>
+                <div id="loops"></div>
+            </div>
+            <button class="create-btn" onclick="createLoop()">+</button>
+        </div>
+    </div>
+
+    <script>
+        let currentUser = null;
+
+        function toggleAuth() {
+            document.getElementById('loginForm').classList.toggle('active');
+            document.getElementById('registerForm').classList.toggle('active');
+        }
+
+        async function login(event) {
+            event.preventDefault();
+            const user_id = document.getElementById('loginUserId').value;
+            const password = document.getElementById('loginPassword').value;
+
+            try {
+                const response = await fetch('/api/login', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ user_id, password })
+                });
+
+                if (response.ok) {
+                    currentUser = user_id;
+                    showApp();
+                    loadLoops();
+                } else {
+                    alert('Login failed');
+                }
+            } catch (error) {
+                alert('Login failed');
+            }
+        }
+
+        async function register(event) {
+            event.preventDefault();
+            const user_id = document.getElementById('registerUserId').value;
+            const password = document.getElementById('registerPassword').value;
+
+            try {
+                const response = await fetch('/api/register', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ user_id, password })
+                });
+
+                if (response.ok) {
+                    alert('Registration successful! Please sign in.');
+                    toggleAuth();
+                } else {
+                    alert('Registration failed');
+                }
+            } catch (error) {
+                alert('Registration failed');
+            }
+        }
+
+        function showApp() {
+            document.getElementById('authContainer').style.display = 'none';
+            document.getElementById('appContainer').classList.add('active');
+            document.getElementById('currentUser').textContent = currentUser;
+        }
+
+        async function loadLoops() {
+            try {
+                const response = await fetch('/api/loops');
+                const loops = await response.json();
+                displayLoops(loops);
+            } catch (error) {
+                console.error('Failed to load loops:', error);
+            }
+        }
+
+        function displayLoops(loops) {
+            const loopsDiv = document.getElementById('loops');
+            if (loops.length === 0) {
+                loopsDiv.innerHTML = '<p>No loops yet. Create the first one!</p>';
+                return;
+            }
+            loopsDiv.innerHTML = loops.map(loop => `
+                <div style="border: 1px solid #ddd; padding: 15px; margin: 10px 0; border-radius: 5px;">
+                    <p>${loop.content}</p>
+                    <small>by ${loop.user_id} - ${new Date(loop.updated_at).toLocaleDateString()}</small>
+                </div>
+            `).join('');
+        }
+
+        async function logout() {
+            try {
+                await fetch('/api/logout');
+                currentUser = null;
+                document.getElementById('authContainer').style.display = 'block';
+                document.getElementById('appContainer').classList.remove('active');
+            } catch (error) {
+                console.error('Logout failed:', error);
+            }
+        }
+
+        function createLoop() {
+            const content = prompt('Write your infinite loop:');
+            if (content) {
+                saveLoop(content);
+            }
+        }
+
+        async function saveLoop(content) {
+            try {
+                const response = await fetch('/api/loops', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ content })
+                });
+
+                if (response.ok) {
+                    loadLoops();
+                } else {
+                    alert('Failed to save loop');
+                }
+            } catch (error) {
+                alert('Failed to save loop');
+            }
+        }
+
+        document.getElementById('loginForm').addEventListener('submit', login);
+        document.getElementById('registerForm').addEventListener('submit', register);
+    </script>
+</body>
+</html>
