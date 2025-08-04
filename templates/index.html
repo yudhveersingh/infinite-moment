@@ -120,11 +120,34 @@
                 <h3>Welcome, <span id="currentUser"></span>!</h3>
                 <button onclick="logout()" class="btn">Logout</button>
             </div>
+            
+            <div id="createLoopForm" style="margin: 20px 0; padding: 20px; border: 1px solid #ddd; border-radius: 5px; display: none;">
+                <h3>Create New Loop</h3>
+                <div class="form-group">
+                    <label for="loopContent">Loop Content</label>
+                    <textarea id="loopContent" placeholder="Enter your infinite loop..." required style="width: 100%; height: 100px; padding: 10px; border: 1px solid #ddd; border-radius: 5px;"></textarea>
+                </div>
+                <div class="form-group">
+                    <label for="initSelect">Select Init:</label>
+                    <select id="initSelect" onchange="loadInitUsers()" style="width: 100%; padding: 10px; border: 1px solid #ddd; border-radius: 5px;">
+                        <option value="">Choose an init...</option>
+                    </select>
+                </div>
+                <div id="userSelection" style="margin: 10px 0; display: none;">
+                    <label>Grant access to other users:</label>
+                    <div id="userCheckboxes"></div>
+                </div>
+                <div style="margin-top: 15px;">
+                    <button onclick="saveLoop()" class="btn" style="width: auto; margin-right: 10px;">Create Loop</button>
+                    <button onclick="cancelCreate()" style="background: #ccc; color: white; border: none; padding: 10px 20px; border-radius: 5px; cursor: pointer;">Cancel</button>
+                </div>
+            </div>
+            
             <div id="loopsList">
                 <h2>All Loops</h2>
                 <div id="loops"></div>
             </div>
-            <button class="create-btn" onclick="createLoop()">+</button>
+            <button class="create-btn" onclick="showCreateForm()">+</button>
         </div>
     </div>
 
@@ -187,6 +210,7 @@
             document.getElementById('authContainer').style.display = 'none';
             document.getElementById('appContainer').classList.add('active');
             document.getElementById('currentUser').textContent = currentUser;
+            loadInits();
         }
 
         async function loadLoops() {
@@ -205,12 +229,26 @@
                 loopsDiv.innerHTML = '<p>No loops yet. Create the first one!</p>';
                 return;
             }
-            loopsDiv.innerHTML = loops.map(loop => `
-                <div style="border: 1px solid #ddd; padding: 15px; margin: 10px 0; border-radius: 5px;">
-                    <p>${loop.content}</p>
-                    <small>by ${loop.user_id} - ${new Date(loop.updated_at).toLocaleDateString()}</small>
-                </div>
-            `).join('');
+            loopsDiv.innerHTML = loops.map(loop => {
+                // Create user icons
+                const userIcons = loop.access_users ? loop.access_users.map(user => 
+                    `<span title="${user.user_id}" style="display: inline-block; width: 25px; height: 25px; background: ${user.is_creator ? '#667eea' : '#4CAF50'}; color: white; border-radius: 50%; text-align: center; line-height: 25px; font-size: 12px; margin-left: 5px; font-weight: bold;">${user.user_id.charAt(0).toUpperCase()}</span>`
+                ).join('') : '';
+                
+                return `
+                    <div class="loop-item" data-loop-id="${loop.id}" style="border: 1px solid #ddd; padding: 15px; margin: 10px 0; border-radius: 5px; position: relative;">
+                        <div style="position: absolute; top: 10px; right: 10px;">
+                            ${userIcons}
+                        </div>
+                        <p class="loop-content">${loop.content}</p>
+                        <small>by ${loop.user_id} - ${new Date(loop.updated_at).toLocaleDateString()}</small>
+                        <div style="margin-top: 10px;">
+                            <button onclick="editLoop(${loop.id})" class="edit-btn" style="background: #4CAF50; color: white; border: none; padding: 5px 10px; border-radius: 3px; margin-right: 5px; cursor: pointer;">Edit</button>
+                            <button onclick="viewRevisions(${loop.id})" class="history-btn" style="background: #2196F3; color: white; border: none; padding: 5px 10px; border-radius: 3px; cursor: pointer;">History</button>
+                        </div>
+                    </div>
+                `;
+            }).join('');
         }
 
         async function logout() {
@@ -224,28 +262,175 @@
             }
         }
 
-        function createLoop() {
-            const content = prompt('Write your infinite loop:');
-            if (content) {
-                saveLoop(content);
+        async function loadInits() {
+            try {
+                const response = await fetch('/api/inits');
+                const inits = await response.json();
+                const initSelect = document.getElementById('initSelect');
+                initSelect.innerHTML = '<option value="">Choose an init...</option>';
+                inits.forEach(init => {
+                    initSelect.innerHTML += `<option value="${init.id}">${init.name}</option>`;
+                });
+            } catch (error) {
+                console.error('Failed to load inits:', error);
             }
         }
 
-        async function saveLoop(content) {
+        async function loadInitUsers() {
+            const initId = document.getElementById('initSelect').value;
+            if (!initId) {
+                document.getElementById('userSelection').style.display = 'none';
+                return;
+            }
+            
+            try {
+                const response = await fetch(`/api/inits/${initId}/users`);
+                const users = await response.json();
+                const userCheckboxes = document.getElementById('userCheckboxes');
+                userCheckboxes.innerHTML = '';
+                
+                users.forEach(user => {
+                    if (user.user_id !== currentUser) {
+                        userCheckboxes.innerHTML += `
+                            <div style="margin: 5px 0;">
+                                <input type="checkbox" id="user_${user.id}" value="${user.id}">
+                                <label for="user_${user.id}">${user.user_id}</label>
+                            </div>
+                        `;
+                    }
+                });
+                
+                document.getElementById('userSelection').style.display = users.length > 1 ? 'block' : 'none';
+            } catch (error) {
+                console.error('Failed to load init users:', error);
+            }
+        }
+
+        function showCreateForm() {
+            document.getElementById('createLoopForm').style.display = 'block';
+            document.getElementById('loopContent').value = '';
+            document.getElementById('initSelect').value = '';
+            document.getElementById('userSelection').style.display = 'none';
+        }
+
+        function cancelCreate() {
+            document.getElementById('createLoopForm').style.display = 'none';
+        }
+
+        function createLoop() {
+            showCreateForm();
+        }
+
+        async function saveLoop() {
+            const content = document.getElementById('loopContent').value;
+            const initId = document.getElementById('initSelect').value;
+            
+            if (!content || !initId) {
+                alert('Please fill in all required fields');
+                return;
+            }
+            
+            // Get selected user IDs
+            const selectedUsers = [];
+            const checkboxes = document.querySelectorAll('#userCheckboxes input[type="checkbox"]:checked');
+            checkboxes.forEach(checkbox => {
+                selectedUsers.push(parseInt(checkbox.value));
+            });
+            
             try {
                 const response = await fetch('/api/loops', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ content })
+                    body: JSON.stringify({ 
+                        content,
+                        init_id: parseInt(initId),
+                        access_user_ids: selectedUsers
+                    })
                 });
 
                 if (response.ok) {
+                    document.getElementById('createLoopForm').style.display = 'none';
                     loadLoops();
                 } else {
-                    alert('Failed to save loop');
+                    const error = await response.json();
+                    alert(`Failed to save loop: ${error.error}`);
                 }
             } catch (error) {
                 alert('Failed to save loop');
+            }
+        }
+
+        async function editLoop(loopId) {
+            // Find the current content from the DOM using data attributes
+            const loopElement = document.querySelector(`[data-loop-id="${loopId}"]`);
+            if (!loopElement) {
+                alert('Could not find the loop element');
+                return;
+            }
+            
+            const contentElement = loopElement.querySelector('.loop-content');
+            if (!contentElement) {
+                alert('Could not find the loop content');
+                return;
+            }
+            
+            const currentContent = contentElement.textContent;
+            
+            const newContent = prompt('Edit your infinite loop:', currentContent);
+            if (newContent && newContent !== currentContent) {
+                const changeDescription = prompt('Describe your changes (optional):') || 'Updated content';
+                
+                try {
+                    const response = await fetch(`/api/loops/${loopId}`, {
+                        method: 'PUT',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ 
+                            content: newContent,
+                            change_description: changeDescription
+                        })
+                    });
+
+                    if (response.ok) {
+                        loadLoops();
+                    } else {
+                        alert('Failed to update loop');
+                    }
+                } catch (error) {
+                    alert('Failed to update loop');
+                }
+            }
+        }
+
+        async function viewRevisions(loopId) {
+            try {
+                console.log(`Fetching revisions for loop ${loopId}...`);
+                const response = await fetch(`/api/loops/${loopId}/revisions`);
+                console.log(`Response status: ${response.status}`);
+                
+                if (!response.ok) {
+                    throw new Error(`HTTP ${response.status}: ${response.statusText}`);
+                }
+                
+                const revisions = await response.json();
+                console.log(`Received ${revisions.length} revisions:`, revisions);
+                
+                if (revisions.length === 0) {
+                    alert('No revision history found');
+                    return;
+                }
+                
+                const revisionText = revisions.map(rev => 
+                    `Version ${rev.version} (${new Date(rev.created_at).toLocaleString()})\n` +
+                    `By: ${rev.user_id}\n` +
+                    `Change: ${rev.change_description}\n` +
+                    `Content: ${rev.content}\n` +
+                    '─'.repeat(50)
+                ).join('\n');
+                
+                alert(`Revision History for Loop ${loopId}:\n\n${revisionText}`);
+            } catch (error) {
+                console.error('Error in viewRevisions:', error);
+                alert(`Failed to load revision history: ${error.message}`);
             }
         }
 
